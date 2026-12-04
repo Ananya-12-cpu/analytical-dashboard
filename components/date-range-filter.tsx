@@ -46,7 +46,7 @@ export function DateRangeFilter({ from, to }: { from: string; to: string }) {
         ))}
         <button
           type="submit"
-          className="h-9 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          className="h-9 rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
         >
           Apply
         </button>

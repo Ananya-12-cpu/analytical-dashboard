@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { AreaChart, BarChart } from "@/components/charts";
 import { DateRangeFilter } from "@/components/date-range-filter";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { categories, DATA_START, orders, type OrderStatus } from "@/data/dashboard";
 import {
   addDays,
@@ -23,7 +24,7 @@ const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 function Card({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
+    <section className={`rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
       <h2 className="mb-4 text-sm font-semibold text-zinc-600 dark:text-zinc-300">{title}</h2>
       {children}
     </section>
@@ -85,11 +86,14 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
       <header className="flex flex-col gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Analytics Dashboard</h1>
-          <p className="text-sm text-zinc-500">
-            {formatDate(from)} – {formatDate(to)} · {span} {span === 1 ? "day" : "days"}
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Analytics Dashboard</h1>
+            <p className="text-sm text-zinc-500">
+              {formatDate(from)} – {formatDate(to)} · {span} {span === 1 ? "day" : "days"}
+            </p>
+          </div>
+          <ThemeToggle />
         </div>
         <DateRangeFilter from={from} to={to} />
       </header>
@@ -98,7 +102,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
         {kpis.map((k) => {
           const good = k.change === null ? true : k.invert ? k.change < 0 : k.change > 0;
           return (
-            <div key={k.label} className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <div key={k.label} className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
               <p className="text-sm text-zinc-500">{k.label}</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{k.value}</p>
               {k.change === null ? (
