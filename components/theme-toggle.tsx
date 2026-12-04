@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import {
   THEME_PREFERENCES,
   THEME_STORAGE_KEY,
@@ -20,9 +21,12 @@ function readPreference(): ThemePreference {
   }
 }
 
+function resolve(pref: ThemePreference): ResolvedTheme {
+  return pref === "system" ? (matchMedia(DARK_QUERY).matches ? "dark" : "light") : pref;
+}
+
 function applyTheme(pref: ThemePreference) {
-  const resolved: ResolvedTheme =
-    pref === "system" ? (matchMedia(DARK_QUERY).matches ? "dark" : "light") : pref;
+  const resolved = resolve(pref);
   const root = document.documentElement;
   root.setAttribute("data-theme", resolved);
   root.style.colorScheme = resolved;
@@ -35,6 +39,53 @@ function setPreference(pref: ThemePreference) {
   } catch {}
   applyTheme(pref);
   listeners.forEach((l) => l());
+}
+
+/**
+ * Switches theme with a circular "ink spread" reveal: the new theme grows out
+ * of the clicked button until it covers the screen. Falls back to an instant
+ * switch without View Transitions support, with reduced motion, or when the
+ * visible theme would not change (e.g. dark -> system while the OS is dark).
+ */
+function switchTheme(pref: ThemePreference, button: HTMLElement, e: React.MouseEvent) {
+  const root = document.documentElement;
+  const unchanged = root.getAttribute("data-theme") === resolve(pref);
+  if (
+    unchanged ||
+    !document.startViewTransition ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    setPreference(pref);
+    return;
+  }
+
+  // Keyboard activation reports (0,0): use the button centre instead.
+  const rect = button.getBoundingClientRect();
+  const x = e.detail > 0 ? e.clientX : rect.left + rect.width / 2;
+  const y = e.detail > 0 ? e.clientY : rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+
+  // flushSync so the snapshot includes React's re-render (active button).
+  const transition = document.startViewTransition(() => {
+    flushSync(() => setPreference(pref));
+  });
+  transition.ready
+    .then(() => {
+      root.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${radius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 700,
+          easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        },
+      );
+    })
+    .catch(() => {});
 }
 
 function subscribe(listener: () => void) {
@@ -83,7 +134,7 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label="Color theme"
-      className="inline-flex rounded-full border border-zinc-300 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900"
+      className="inline-flex divide-x divide-rule border border-rule"
     >
       {THEME_PREFERENCES.map((p) => {
         const active = pref === p;
@@ -95,19 +146,17 @@ export function ThemeToggle() {
             aria-checked={active}
             aria-label={`${p[0].toUpperCase()}${p.slice(1)} theme`}
             title={`${p[0].toUpperCase()}${p.slice(1)}`}
-            onClick={() => setPreference(p)}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition ${
-              active
-                ? "bg-indigo-600 text-white"
-                : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            onClick={(e) => switchTheme(p, e.currentTarget, e)}
+            className={`inline-flex h-8 w-8 items-center justify-center transition-colors ${
+              active ? "bg-ink text-paper" : "text-ink-3 hover:bg-paper-2 hover:text-ink"
             }`}
           >
             <svg
               viewBox="0 0 24 24"
-              className="h-4 w-4"
+              className={`h-3.5 w-3.5 ${active ? "motion-safe:animate-[theme-icon-pop_450ms_cubic-bezier(0.22,1,0.36,1)]" : ""}`}
               fill="none"
               stroke="currentColor"
-              strokeWidth={2}
+              strokeWidth={1.75}
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden

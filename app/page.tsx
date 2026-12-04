@@ -1,8 +1,9 @@
-import { Suspense, type ReactNode } from "react";
-import { AreaChart, BarChart } from "@/components/charts";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
+import { AreaChart, ColumnChart, ShareBar, Sparkline } from "@/components/charts";
 import { DateRangeFilter } from "@/components/date-range-filter";
+import { CountUp } from "@/components/motion";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { categories, DATA_START, orders, type OrderStatus } from "@/data/dashboard";
+import { categories, DATA_END, DATA_START, orders, type OrderStatus } from "@/data/dashboard";
 import {
   addDays,
   bucket,
@@ -14,18 +15,45 @@ import {
   totals,
 } from "@/lib/range";
 
-const statusStyle: Record<OrderStatus, string> = {
-  Completed: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400",
-  Pending: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400",
-  Refunded: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400",
+/** Stagger index for `.reveal` and friends. */
+const order = (i: number) => ({ "--i": i }) as CSSProperties;
+
+const money = (n: number, d = 0) =>
+  `$${n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+
+// Typographic status marks instead of coloured pills.
+const statusMark: Record<OrderStatus, { glyph: ReactNode; className: string }> = {
+  Completed: { glyph: <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" />, className: "text-ink-2" },
+  Pending: { glyph: <span className="pulse-dot" />, className: "text-accent" },
+  Refunded: { glyph: <span className="inline-block h-1.5 w-1.5 rounded-full border border-current" />, className: "text-ink-3" },
 };
 
-const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-
-function Card({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
+/** Numbered section with a hairline rule, a serif title and a mono caption. */
+function Section({
+  no,
+  title,
+  caption,
+  i,
+  children,
+  className = "",
+}: {
+  no: string;
+  title: string;
+  caption?: string;
+  i: number;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <section className={`rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
-      <h2 className="mb-4 text-sm font-semibold text-zinc-600 dark:text-zinc-300">{title}</h2>
+    <section className={`reveal ${className}`} style={order(i)}>
+      <div className="rule-draw h-px bg-ink" style={order(i)} />
+      <header className="mt-3 mb-6 flex items-baseline justify-between gap-4">
+        <h2 className="flex items-baseline gap-3">
+          <span className="font-mono text-[11px] tracking-wider text-accent">§{no}</span>
+          <span className="font-serif text-2xl leading-none">{title}</span>
+        </h2>
+        {caption && <span className="label text-right">{caption}</span>}
+      </header>
       {children}
     </section>
   );
@@ -33,7 +61,7 @@ function Card({ title, children, className = "" }: { title: string; children: Re
 
 export default function Page({ searchParams }: PageProps<"/">) {
   return (
-    <Suspense fallback={<p className="p-8 text-sm text-zinc-500">Loading dashboard…</p>}>
+    <Suspense fallback={<p className="label p-8">Setting type…</p>}>
       <Dashboard searchParams={searchParams} />
     </Suspense>
   );
@@ -55,110 +83,228 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
 
   const pct = (c: number, p?: number) => (p ? ((c - p) / p) * 100 : null);
 
+  const { unit, points } = bucket(rows, span);
+  const grain = unit === "day" ? "Daily" : unit === "week" ? "Weekly" : "Monthly";
+  const series = (f: (p: (typeof points)[number]) => number) =>
+    points.map((p) => ({ label: bucketLabel(p.label, unit), value: f(p) }));
+  const revenueSeries = series((p) => p.revenue);
+  const ordersSeries = series((p) => p.orders);
+
   const kpis = [
-    { label: "Total Revenue", value: usd(cur.revenue), change: pct(cur.revenue, prev?.revenue), invert: false },
-    { label: "Orders", value: cur.orders.toLocaleString("en-US"), change: pct(cur.orders, prev?.orders), invert: false },
     {
-      label: "Avg. Order Value",
-      value: `$${(cur.orders ? cur.revenue / cur.orders : 0).toFixed(2)}`,
+      label: "Revenue",
+      value: Math.round(cur.revenue),
+      fmt: { prefix: "$" },
+      change: pct(cur.revenue, prev?.revenue),
+      invert: false,
+      spark: points.map((p) => p.revenue),
+    },
+    {
+      label: "Orders",
+      value: cur.orders,
+      fmt: {},
+      change: pct(cur.orders, prev?.orders),
+      invert: false,
+      spark: points.map((p) => p.orders),
+    },
+    {
+      label: "Avg. order value",
+      value: cur.orders ? cur.revenue / cur.orders : 0,
+      fmt: { prefix: "$", decimals: 2 },
       change: pct(cur.orders ? cur.revenue / cur.orders : 0, prev && prev.orders ? prev.revenue / prev.orders : undefined),
       invert: false,
+      spark: points.map((p) => (p.orders ? p.revenue / p.orders : 0)),
     },
     {
-      label: "Refund Rate",
-      value: `${(cur.orders ? (cur.refunds / cur.orders) * 100 : 0).toFixed(1)}%`,
+      label: "Refund rate",
+      value: cur.orders ? (cur.refunds / cur.orders) * 100 : 0,
+      fmt: { suffix: "%", decimals: 1 },
       change: pct(cur.orders ? cur.refunds / cur.orders : 0, prev && prev.orders ? prev.refunds / prev.orders : undefined),
       invert: true, // lower is better
+      spark: points.map((p) => (p.orders ? p.refunds / p.orders : 0)),
     },
   ];
-
-  const { unit, points } = bucket(rows, span);
-  const revenueSeries = points.map((p) => ({ label: bucketLabel(p.label, unit), value: p.revenue }));
-  const ordersSeries = points.map((p) => ({ label: bucketLabel(p.label, unit), value: p.orders }));
-  const grain = unit === "day" ? "Daily" : unit === "week" ? "Weekly" : "Monthly";
 
   const byCategory = categories
     .map((c) => ({ label: c, value: rows.reduce((s, r) => s + r.byCategory[c], 0) }))
     .sort((a, b) => b.value - a.value);
+  const catTotal = byCategory.reduce((s, d) => s + d.value, 0) || 1;
 
-  const rangeOrders = orders.filter((o) => o.date >= from && o.date <= to).slice(0, 8);
+  // Editor's notes beside the lead chart.
+  const unitName = unit === "day" ? "day" : unit === "week" ? "week" : "month";
+  const peak = revenueSeries.reduce((m, d) => (d.value > m.value ? d : m), revenueSeries[0]);
+  const trough = revenueSeries.reduce((m, d) => (d.value < m.value ? d : m), revenueSeries[0]);
+  const avg = revenueSeries.length ? cur.revenue / revenueSeries.length : 0;
+  const notes = revenueSeries.length
+    ? [
+        { k: `Best ${unitName}`, v: money(peak.value), c: peak.label, accent: true },
+        { k: `Softest ${unitName}`, v: money(trough.value), c: trough.label },
+        { k: `Average per ${unitName}`, v: money(avg), c: `across ${revenueSeries.length} ${unitName}s` },
+        {
+          k: "Leading category",
+          v: byCategory[0].label,
+          c: `${((byCategory[0].value / catTotal) * 100).toFixed(0)}% of revenue`,
+        },
+      ]
+    : [];
+
+  const rangeOrders = orders.filter((o) => o.date >= from && o.date <= to).slice(0, 10);
+  const dayOfYear = daysBetween(`${to.slice(0, 4)}-01-01`, to);
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-col gap-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Analytics Dashboard</h1>
-            <p className="text-sm text-zinc-500">
-              {formatDate(from)} – {formatDate(to)} · {span} {span === 1 ? "day" : "days"}
-            </p>
-          </div>
+    <main className="mx-auto w-full max-w-7xl flex-1 px-5 pt-6 pb-16 sm:px-10">
+      {/* ── Masthead ── */}
+      <header className="reveal" style={order(0)}>
+        <div className="flex items-center justify-between gap-4">
+          <p className="label">
+            Sales Analytics <span className="mx-2 text-rule">/</span> Edition No. {dayOfYear}
+          </p>
           <ThemeToggle />
         </div>
-        <DateRangeFilter from={from} to={to} />
+        <div className="rule-draw mt-4 h-[3px] bg-ink" />
+        <div className="flex flex-col gap-4 py-6 md:flex-row md:items-end md:justify-between">
+          <h1 className="font-serif text-6xl leading-[0.9] tracking-tight sm:text-7xl">
+            The <em className="text-accent">Ledger</em>
+          </h1>
+          <div className="md:text-right">
+            <p className="font-serif text-2xl italic leading-tight">
+              {formatDate(from)} — {formatDate(to)}
+            </p>
+            <p className="label mt-1">
+              {span} {span === 1 ? "day" : "days"} · {grain.toLowerCase()} resolution ·{" "}
+              {hasPrev ? `vs. prior ${span} days` : "no prior period"}
+            </p>
+          </div>
+        </div>
+        <div className="h-px bg-rule" />
+        <div className="py-4">
+          <DateRangeFilter from={from} to={to} />
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((k) => {
-          const good = k.change === null ? true : k.invert ? k.change < 0 : k.change > 0;
-          return (
-            <div key={k.label} className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <p className="text-sm text-zinc-500">{k.label}</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{k.value}</p>
-              {k.change === null ? (
-                <p className="mt-1 text-xs text-zinc-400">No earlier period to compare</p>
-              ) : (
-                <p className={`mt-1 text-xs font-medium ${good ? "text-emerald-600" : "text-rose-600"}`}>
-                  {k.change >= 0 ? "▲" : "▼"} {Math.abs(k.change).toFixed(1)}% vs previous {span} days
-                </p>
-              )}
+      {/* Keyed on the range so the entrance animations replay when it changes. */}
+      <div key={`${from}_${to}`} className="mt-6 space-y-14">
+        {/* ── Key figures ── */}
+        <Section no="01" title="Key figures" caption="Totals for the period" i={1}>
+          <div className="grid grid-cols-1 gap-x-10 sm:grid-cols-2 lg:grid-cols-4 lg:gap-x-0">
+            {kpis.map((k, i) => {
+              const good = k.change === null ? true : k.invert ? k.change < 0 : k.change > 0;
+              return (
+                <div
+                  key={k.label}
+                  className="reveal border-rule py-4 lg:border-l lg:px-6 lg:first:border-l-0 lg:first:pl-0 lg:last:pr-0"
+                  style={order(i + 2)}
+                >
+                  <p className="label">
+                    <span className="text-ink-2">{String(i + 1).padStart(2, "0")}</span> — {k.label}
+                  </p>
+                  <p className="figure mt-4 text-5xl">
+                    <CountUp value={k.value} {...k.fmt} delay={150 + i * 80} />
+                  </p>
+                  <div className="mt-4 flex items-end justify-between gap-3">
+                    {k.change === null ? (
+                      <p className="font-mono text-[11px] text-ink-3">— no comparison</p>
+                    ) : (
+                      <p className={`font-mono text-[12px] tabular-nums ${good ? "text-good" : "text-accent"}`}>
+                        {k.change >= 0 ? "↗ +" : "↘ −"}
+                        {Math.abs(k.change).toFixed(1)}%
+                        <span className="ml-1.5 text-ink-3">vs prior</span>
+                      </p>
+                    )}
+                    <Sparkline values={k.spark} label={`${k.label} trend`} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+
+        {/* ── Lead chart + notes ── */}
+        <Section no="02" title={`${grain} revenue`} caption="USD · hover for values" i={3}>
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-9">
+              <AreaChart data={revenueSeries} id="rev" prefix="$" label={`${grain} revenue chart`} />
             </div>
-          );
-        })}
-      </div>
+            <aside className="lg:col-span-3 lg:border-l lg:border-rule lg:pl-8">
+              <p className="label mb-4">Notes</p>
+              <dl className="space-y-5">
+                {notes.map((n, i) => (
+                  <div key={n.k} className="row-in" style={order(i + 2)}>
+                    <dt className="text-[13px] text-ink-2">{n.k}</dt>
+                    <dd className={`figure mt-1 text-[28px] ${n.accent ? "text-accent" : ""}`}>{n.v}</dd>
+                    <dd className="mt-1 font-mono text-[11px] text-ink-3">{n.c}</dd>
+                  </div>
+                ))}
+              </dl>
+            </aside>
+          </div>
+        </Section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card title={`${grain} Revenue`}>
-          <AreaChart data={revenueSeries} prefix="$" label={`${grain} revenue chart`} />
-        </Card>
-        <Card title={`${grain} Orders`}>
-          <AreaChart data={ordersSeries} color="#06b6d4" label={`${grain} orders chart`} />
-        </Card>
-      </div>
+        <div className="grid grid-cols-1 gap-14 lg:grid-cols-2 lg:gap-12">
+          <Section no="03" title={`${grain} orders`} caption={`${cur.orders.toLocaleString("en-US")} total`} i={4}>
+            <ColumnChart data={ordersSeries} label={`${grain} orders chart`} />
+          </Section>
+          <Section no="04" title="Category mix" caption="Share of revenue" i={5}>
+            <ShareBar data={byCategory} />
+          </Section>
+        </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Revenue by Category">
-          <BarChart data={byCategory} />
-        </Card>
-        <Card title="Recent Orders in Range" className="lg:col-span-2">
+        {/* ── Ledger ── */}
+        <Section no="05" title="Order ledger" caption={`Latest ${rangeOrders.length} in range`} i={6}>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs text-zinc-500">
-                <tr>
-                  {["Order", "Date", "Customer", "Product", "Amount", "Status"].map((h) => (
-                    <th key={h} className="pb-2 pr-3 font-medium">{h}</th>
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-ink">
+                  {["Order", "Date", "Customer", "Product", "Status", "Amount"].map((h) => (
+                    <th key={h} className={`label pb-2 font-normal ${h === "Amount" ? "text-right" : "pr-4"}`}>
+                      {h}
+                    </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                {rangeOrders.map((o) => (
-                  <tr key={o.id}>
-                    <td className="py-2.5 pr-3 font-medium">{o.id}</td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap text-zinc-500">{formatDate(o.date)}</td>
-                    <td className="py-2.5 pr-3">{o.customer}</td>
-                    <td className="py-2.5 pr-3 text-zinc-500">{o.product}</td>
-                    <td className="py-2.5 pr-3 tabular-nums">${o.amount.toFixed(2)}</td>
-                    <td className="py-2.5">
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle[o.status]}`}>
-                        {o.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+              <tbody>
+                {rangeOrders.map((o, i) => {
+                  const s = statusMark[o.status];
+                  return (
+                    <tr
+                      key={o.id}
+                      className="row-in border-b border-rule transition-colors hover:bg-paper-2"
+                      style={order(i)}
+                    >
+                      <td className="py-3 pr-4 font-mono text-[12px] text-ink-2">{o.id}</td>
+                      <td className="py-3 pr-4 font-mono text-[12px] whitespace-nowrap text-ink-3">
+                        {formatDate(o.date)}
+                      </td>
+                      <td className="py-3 pr-4">{o.customer}</td>
+                      <td className="py-3 pr-4 text-ink-2">{o.product}</td>
+                      <td className="py-3 pr-4">
+                        <span className={`inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider ${s.className}`}>
+                          <span aria-hidden className="inline-flex">{s.glyph}</span>
+                          {o.status}
+                        </span>
+                      </td>
+                      <td
+                        className={`py-3 text-right font-mono text-[13px] tabular-nums ${
+                          o.status === "Refunded" ? "text-ink-3 line-through decoration-accent" : ""
+                        }`}
+                      >
+                        {money(o.amount, 2)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+            {rangeOrders.length === 0 && <p className="label py-10 text-center">No orders in this range</p>}
           </div>
-        </Card>
+        </Section>
+
+        <footer className="reveal flex flex-col gap-2 border-t-[3px] border-ink pt-3 sm:flex-row sm:justify-between" style={order(7)}>
+          <p className="label">Figures in USD · Data through {formatDate(DATA_END)}</p>
+          <p className="label">
+            {hasPrev ? `Changes compare with ${formatDate(prevFrom < DATA_START ? DATA_START : prevFrom)} — ${formatDate(prevTo)}` : "No earlier period available"}
+          </p>
+        </footer>
       </div>
     </main>
   );

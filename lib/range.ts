@@ -52,16 +52,17 @@ export function totals(rows: DailyRecord[]): Totals {
 /** Group rows into days / weeks / months depending on the range length. */
 export function bucket(rows: DailyRecord[], span: number) {
   const unit = span <= 62 ? "day" : span <= 200 ? "week" : "month";
-  const map = new Map<string, { label: string; revenue: number; orders: number }>();
+  const map = new Map<string, { label: string; revenue: number; orders: number; refunds: number }>();
   for (const r of rows) {
     let key = r.date;
     if (unit === "week") {
       const dow = (new Date(`${r.date}T00:00:00Z`).getUTCDay() + 6) % 7; // Monday start
       key = addDays(r.date, -dow);
     } else if (unit === "month") key = r.date.slice(0, 7);
-    const b = map.get(key) ?? { label: key, revenue: 0, orders: 0 };
+    const b = map.get(key) ?? { label: key, revenue: 0, orders: 0, refunds: 0 };
     b.revenue += r.revenue;
     b.orders += r.orders;
+    b.refunds += r.refunds;
     map.set(key, b);
   }
   return { unit, points: [...map.values()] };
