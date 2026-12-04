@@ -2,13 +2,13 @@ import Link from "next/link";
 import { DATA_END, DATA_START } from "@/data/dashboard";
 import { presets } from "@/lib/range";
 
-const SHORT: Record<string, string> = { "7d": "7D", "30d": "30D", "90d": "90D", ytd: "YTD" };
+const SHORT: Record<string, string> = { "7d": "7 days", "30d": "30 days", "90d": "90 days", ytd: "Year to date" };
 
 export function DateRangeFilter({ from, to }: { from: string; to: string }) {
   const custom = !presets.some((p) => p.from === from && p.to === to);
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-      <nav className="flex items-end gap-6" aria-label="Date range presets">
+      <nav className="flex flex-wrap items-end gap-x-6 gap-y-2" aria-label="Date range presets">
         <span className="label hidden pb-2 sm:inline">Period</span>
         {presets.map((p) => {
           const active = p.from === from && p.to === to;
@@ -18,7 +18,7 @@ export function DateRangeFilter({ from, to }: { from: string; to: string }) {
               href={`/?from=${p.from}&to=${p.to}`}
               aria-current={active ? "true" : undefined}
               title={p.label}
-              className={`relative pb-2 font-mono text-[13px] tracking-wider transition-colors ${
+              className={`relative pb-2 text-sm transition-colors duration-150 ${
                 active ? "tab-active text-ink" : "text-ink-3 hover:text-ink"
               }`}
             >
@@ -26,7 +26,7 @@ export function DateRangeFilter({ from, to }: { from: string; to: string }) {
             </Link>
           );
         })}
-        {custom && <span className="tab-active relative pb-2 font-mono text-[13px] tracking-wider text-ink">CUSTOM</span>}
+        {custom && <span className="tab-active relative pb-2 text-sm text-ink">Custom</span>}
       </nav>
 
       {/* Plain GET form: submitting updates the URL and the server re-renders. */}
@@ -46,16 +46,16 @@ export function DateRangeFilter({ from, to }: { from: string; to: string }) {
                 min={DATA_START}
                 max={DATA_END}
                 required
-                className="mt-1 block h-8 border-0 border-b border-ink-3 bg-transparent px-0 font-mono text-[13px] normal-case tracking-normal text-ink transition-colors focus:border-accent focus:outline-none"
+                className="mt-1 block h-8 border-0 border-b border-ink-3 bg-transparent px-0 font-mono text-sm text-ink transition-colors duration-150 focus:border-accent focus:outline-none"
               />
             </label>
           </div>
         ))}
         <button
           type="submit"
-          className="group h-8 bg-ink px-4 font-mono text-[12px] tracking-wider text-paper transition-colors hover:bg-accent active:translate-y-px"
+          className="h-8 bg-ink px-4 text-sm text-paper transition-[background-color,transform] duration-150 hover:bg-ink-2 active:scale-[0.98]"
         >
-          APPLY <span className="inline-block transition-transform group-hover:translate-x-0.5">↵</span>
+          Apply
         </button>
       </form>
     </div>

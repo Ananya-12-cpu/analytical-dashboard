@@ -6,7 +6,8 @@
 
 /* ───────────────────────── Design tokens ─────────────────────────
    "Broadsheet" palette: warm paper, ink, hairline rules and a single
-   vermilion accent. Every component reads these, so both themes come
+   vermilion accent — the red pencil mark on the one figure that matters
+   in each section. Every component reads these, so both themes come
    from swapping the variables, not from per-element dark: classes. */
 
 :root,
@@ -15,11 +16,11 @@
   --paper-2: #ebe6da; /* hover / inset surfaces */
   --ink: #1b1915;
   --ink-2: #57524a; /* secondary text */
-  --ink-3: #8c8577; /* tertiary text, axes */
+  --ink-3: #756e61; /* muted text, axes (≈4.5:1 on paper) */
   --rule: #d6cfbf;
   --accent: #d2461f;
   --good: #2f6b47;
-  --grain-opacity: 0.35;
+  --bad: #9b3434; /* negative change — kept apart from the accent */
   color-scheme: light;
 }
 
@@ -28,11 +29,11 @@
   --paper-2: #1d1b17;
   --ink: #ede7da;
   --ink-2: #b2aa9b;
-  --ink-3: #7a7366;
+  --ink-3: #8a8376;
   --rule: #2f2c26;
   --accent: #ff6b3d;
   --good: #7cc49a;
-  --grain-opacity: 0.18;
+  --bad: #e0857c;
   color-scheme: dark;
 }
 
@@ -45,6 +46,7 @@
   --color-rule: var(--rule);
   --color-accent: var(--accent);
   --color-good: var(--good);
+  --color-bad: var(--bad);
   --font-serif: var(--ff-serif), Georgia, serif;
   --font-sans: var(--ff-sans), system-ui, sans-serif;
   --font-mono: var(--ff-mono), ui-monospace, monospace;
@@ -62,28 +64,17 @@ body {
   color: var(--paper);
 }
 
-/* Paper grain: a fixed, very faint noise layer over the whole page. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-  opacity: var(--grain-opacity);
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.4 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-[data-theme="dark"] body::before {
-  mix-blend-mode: screen;
-}
-
-/* Small-caps style label used for eyebrows, axes and table headers. */
+/* Quiet meta text: eyebrows, captions, axes and table headers. */
 .label {
   font-family: var(--ff-mono), ui-monospace, monospace;
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.01em;
   color: var(--ink-3);
 }
 
@@ -94,14 +85,26 @@ body::before {
   line-height: 1;
 }
 
-/* Dotted leader between a label and its value, as in a printed index. */
+/* Dotted leader between a label and its value, as in a printed index.
+   In a baseline-aligned row an empty box sits on the baseline, so the
+   bottom margin lifts the dots to mid x-height. */
 .leader {
   flex: 1;
   min-width: 1rem;
-  margin: 0 0.5rem;
-  translate: 0 -0.3em;
+  margin: 0 8px 4px;
   border-bottom: 1px dotted var(--ink-3);
   opacity: 0.6;
+}
+
+/* Active range tab: a static accent underline. */
+.tab-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
 }
 
 /* Theme switch: the new snapshot is revealed by a growing circle clip
@@ -116,145 +119,26 @@ body::before {
   z-index: 1;
 }
 
-@keyframes theme-icon-pop {
-  from {
-    transform: rotate(-90deg) scale(0.4);
-    opacity: 0;
-  }
-  to {
-    transform: rotate(0) scale(1);
-    opacity: 1;
-  }
-}
-
 /* ───────────────────────── Motion ─────────────────────────
-   Restrained, print-like motion: things settle into place rather than
-   bounce. Each animation only hides content in its `from` keyframe
-   (fill-mode: both), so with reduced motion everything renders static.
-   Stagger order comes from the `--i` custom prop. */
+   One entrance: sections fade and rise into place with a short stagger.
+   Everything else is static. The animation only hides content in its
+   `from` keyframe (fill-mode: both), so with reduced motion the page
+   renders complete. Stagger order comes from the `--i` custom prop. */
 
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reveal {
-  animation: reveal 700ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
+  animation: reveal 450ms var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 6) * 50ms);
 }
 
 @keyframes reveal {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
-}
-
-/* Rules draw across from the left. */
-.rule-draw {
-  transform-origin: left center;
-  animation: rule-draw 900ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
-}
-
-@keyframes rule-draw {
-  from { transform: scaleX(0); }
-}
-
-/* Active range tab: the accent underline extends in. */
-.tab-active::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: var(--accent);
-  transform-origin: left center;
-  animation: rule-draw 500ms var(--ease-out) both;
-}
-
-.chart-line {
-  stroke-dasharray: 1;
-  animation: draw-line 1400ms var(--ease-out) 250ms both;
-}
-
-@keyframes draw-line {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
-}
-
-.chart-area {
-  animation: wipe-in 1400ms var(--ease-out) 250ms both;
-}
-
-@keyframes wipe-in {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0 0 0 0); }
-}
-
-.chart-fade {
-  animation: fade 600ms ease 1200ms both;
-}
-
-@keyframes fade {
-  from { opacity: 0; }
-}
-
-.chart-ping {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: ping 2.4s cubic-bezier(0, 0, 0.2, 1) 1.6s infinite backwards;
-}
-
-@keyframes ping {
-  0% { transform: scale(1); opacity: 0.6; }
-  80%, 100% { transform: scale(3.5); opacity: 0; }
-}
-
-/* Columns rise from the baseline in sequence. */
-.col-grow {
-  transform-box: fill-box;
-  transform-origin: bottom;
-  animation: col-grow 900ms var(--ease-out) both;
-  animation-delay: calc(300ms + var(--i, 0) * 600ms / var(--n, 1));
-}
-
-@keyframes col-grow {
-  from { transform: scaleY(0); }
-}
-
-/* Stacked share bar segments extend left to right. */
-.seg-grow {
-  transform-origin: left center;
-  animation: rule-draw 900ms var(--ease-out) both;
-  animation-delay: calc(300ms + var(--i, 0) * 90ms);
-}
-
-.row-in {
-  animation: row-in 500ms var(--ease-out) both;
-  animation-delay: calc(350ms + var(--i, 0) * 45ms);
-}
-
-@keyframes row-in {
-  from { opacity: 0; transform: translateY(4px); }
-}
-
-.pulse-dot {
-  position: relative;
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: currentColor;
-}
-
-.pulse-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: currentColor;
-  animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

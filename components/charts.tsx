@@ -1,8 +1,6 @@
 // Dependency-free SVG charts (server components). Colours come from the theme
 // tokens in globals.css (ink / accent / rule), so they follow light and dark.
-// Animations live in globals.css.
-
-import type { CSSProperties } from "react";
+// Each chart gives the accent to one mark only: the figure that matters.
 
 type Datum = { label: string; value: number };
 
@@ -18,9 +16,14 @@ const compact = (n: number) =>
 
 const Empty = () => <p className="label py-16 text-center">No data in this range</p>;
 
+/** Colour swatch for legends; centred against the text in a baseline row. */
+const Swatch = ({ color }: { color: string }) => (
+  <span className="mr-3 inline-block h-2 w-2 shrink-0 self-center" style={{ background: color }} aria-hidden />
+);
+
 /**
  * Lead trend chart: an ink line over a hatched area, with the peak marked
- * in the accent colour and a ping on the latest value.
+ * in the accent colour and the latest value as a solid dot.
  */
 export function AreaChart({ data, id, label, prefix = "" }: { data: Datum[]; id: string; label: string; prefix?: string }) {
   const W = 720, H = 280, P = { t: 28, r: 12, b: 28, l: 44 };
@@ -58,16 +61,8 @@ export function AreaChart({ data, id, label, prefix = "" }: { data: Datum[]; id:
           </text>
         </g>
       ))}
-      <path d={area} fill={`url(#hatch-${id})`} className="chart-area" />
-      <path
-        d={line}
-        pathLength={1}
-        fill="none"
-        strokeWidth={1.75}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        className="chart-line stroke-ink"
-      />
+      <path d={area} fill={`url(#hatch-${id})`} />
+      <path d={line} fill="none" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" className="stroke-ink" />
       {data.map((d, i) => (
         <g key={d.label + i}>
           {/* wide invisible hit target for the native tooltip */}
@@ -82,22 +77,21 @@ export function AreaChart({ data, id, label, prefix = "" }: { data: Datum[]; id:
         </g>
       ))}
 
-      {/* Peak annotation: a drop line, a ring and an editorial callout. */}
-      <g className="chart-fade" pointerEvents="none">
+      {/* Peak annotation: a drop line, a ring and a short callout. */}
+      <g pointerEvents="none">
         <line x1={x(peak)} x2={x(peak)} y1={y(data[peak].value)} y2={H - P.b} className="stroke-accent" strokeDasharray="2 3" />
         <circle cx={x(peak)} cy={y(data[peak].value)} r={4} className="fill-paper stroke-accent" strokeWidth={1.75} />
         <text
           x={x(peak) + (peakRight ? -10 : 10)}
           y={y(data[peak].value) - 10}
           textAnchor={peakRight ? "end" : "start"}
-          className="fill-accent font-mono text-[10px] tracking-wider"
+          className="fill-accent font-mono text-[10px]"
         >
-          PEAK · {prefix}{compact(data[peak].value)}
+          Peak {prefix}{compact(data[peak].value)}
         </text>
       </g>
 
-      <circle cx={x(last)} cy={y(data[last].value)} r={3} className="chart-ping fill-accent" pointerEvents="none" />
-      <circle cx={x(last)} cy={y(data[last].value)} r={3} className="chart-fade fill-ink" pointerEvents="none" />
+      <circle cx={x(last)} cy={y(data[last].value)} r={3} className="fill-ink" pointerEvents="none" />
     </svg>
   );
 }
@@ -133,9 +127,7 @@ export function ColumnChart({ data, label }: { data: Datum[]; label: string }) {
               y={y(d.value)}
               width={bw}
               height={H - P.b - y(d.value)}
-              className={`col-grow ${i === peak ? "fill-accent" : "fill-ink"}`}
-              opacity={i === peak ? 1 : 0.82}
-              style={{ "--i": i, "--n": data.length } as CSSProperties}
+              className={i === peak ? "fill-accent" : "fill-ink-2"}
             >
               <title>{`${d.label}: ${d.value.toLocaleString("en-US")} orders`}</title>
             </rect>
@@ -147,29 +139,13 @@ export function ColumnChart({ data, label }: { data: Datum[]; label: string }) {
           </g>
         );
       })}
-      {/* average marker */}
-      <g className="chart-fade" pointerEvents="none">
-        <line x1={P.l} x2={W - P.r} y1={y(avg)} y2={y(avg)} className="stroke-accent" strokeDasharray="6 3" />
-        <text x={W - P.r} y={y(avg) - 5} textAnchor="end" className="fill-accent font-mono text-[10px] tracking-wider">
-          AVG {compact(avg)}
+      {/* average marker, kept neutral so the peak column carries the accent */}
+      <g pointerEvents="none">
+        <line x1={P.l} x2={W - P.r} y1={y(avg)} y2={y(avg)} className="stroke-ink-3" strokeDasharray="6 3" />
+        <text x={W - P.r} y={y(avg) - 6} textAnchor="end" className="fill-ink-3 font-mono text-[10px]">
+          Avg {compact(avg)}
         </text>
       </g>
-    </svg>
-  );
-}
-
-/** Tiny inline trend for the key-figure strip. */
-export function Sparkline({ values, label }: { values: number[]; label: string }) {
-  const W = 120, H = 28;
-  if (values.length < 2) return <div className="h-7" aria-hidden />;
-  const min = Math.min(...values), max = Math.max(...values);
-  const x = (i: number) => (i * W) / (values.length - 1);
-  const y = (v: number) => 3 + (1 - (v - min) / (max - min || 1)) * (H - 6);
-  const d = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-7 w-[120px] overflow-visible" role="img" aria-label={label}>
-      <path d={d} pathLength={1} fill="none" strokeWidth={1.25} className="chart-line stroke-ink-2" />
-      <circle cx={W} cy={y(values[values.length - 1])} r={2.5} className="chart-fade fill-accent" />
     </svg>
   );
 }
@@ -189,21 +165,20 @@ export function ShareBar({ data }: { data: Datum[] }) {
         {data.map((d, i) => (
           <div
             key={d.label}
-            className="seg-grow h-full"
-            style={{ width: `${(d.value / total) * 100}%`, background: tone(i), "--i": i } as CSSProperties}
+            className="h-full"
+            style={{ width: `${(d.value / total) * 100}%`, background: tone(i) }}
             title={`${d.label}: ${((d.value / total) * 100).toFixed(1)}%`}
           />
         ))}
       </div>
       <ol className="mt-6 space-y-3" aria-label="Revenue by category">
         {data.map((d, i) => (
-          <li key={d.label} className="row-in flex items-baseline text-sm" style={{ "--i": i } as CSSProperties}>
-            <span className="mr-3 inline-block h-2 w-2 shrink-0 translate-y-[-1px]" style={{ background: tone(i) }} aria-hidden />
-            <span className="font-mono text-[11px] text-ink-3">{String(i + 1).padStart(2, "0")}</span>
-            <span className="ml-3">{d.label}</span>
+          <li key={d.label} className="flex items-baseline text-sm">
+            <Swatch color={tone(i)} />
+            <span>{d.label}</span>
             <span className="leader" aria-hidden />
-            <span className="font-mono text-[13px] tabular-nums">${d.value.toLocaleString("en-US")}</span>
-            <span className="ml-3 w-10 text-right font-mono text-[11px] text-ink-3">{((d.value / total) * 100).toFixed(0)}%</span>
+            <span className="font-mono tabular-nums">${d.value.toLocaleString("en-US")}</span>
+            <span className="ml-3 w-10 text-right font-mono text-xs text-ink-3 tabular-nums">{((d.value / total) * 100).toFixed(0)}%</span>
           </li>
         ))}
       </ol>
@@ -212,18 +187,16 @@ export function ShareBar({ data }: { data: Datum[] }) {
 }
 
 /**
- * Pie chart: wedges separated by paper-coloured gaps, swept in clockwise by
- * an animated mask, with in-wedge percentages and a legend underneath.
+ * Pie chart: wedges separated by paper-coloured gaps, with in-wedge
+ * percentages and a legend underneath.
  * Pass `tone` per datum to colour a wedge; otherwise graded ink is used.
  */
 export function PieChart({
   data,
-  id,
   label,
   unit = "",
 }: {
   data: (Datum & { tone?: string })[];
-  id: string;
   label: string;
   unit?: string;
 }) {
@@ -247,36 +220,18 @@ export function PieChart({
         ? `M${C - R},${C} a${R},${R} 0 1,0 ${2 * R},0 a${R},${R} 0 1,0 ${-2 * R},0 Z`
         : `M${C},${C} L${x0},${y0} A${R},${R} 0 ${share > 0.5 ? 1 : 0},1 ${x1},${y1} Z`;
     const [lx, ly] = pt((a0 + a1) / 2, R * 0.62);
-    return { d, i, share, path, lx, ly, color: tone(d, i) };
+    return { d, share, path, lx, ly, color: tone(d, i) };
   });
 
   return (
     <div>
-      <svg viewBox={`0 0 ${S} ${S}`} className="mx-auto block w-full max-w-[220px] overflow-visible" role="img" aria-label={label}>
-        <defs>
-          <mask id={`pie-${id}`}>
-            {/* A fat stroke on a half-radius circle covers the whole disc; drawing it sweeps the pie in. */}
-            <circle
-              cx={C}
-              cy={C}
-              r={R / 2 + 2}
-              fill="none"
-              stroke="white"
-              strokeWidth={R + 4}
-              pathLength={1}
-              transform={`rotate(-90 ${C} ${C})`}
-              className="chart-line"
-            />
-          </mask>
-        </defs>
-        <g mask={`url(#pie-${id})`}>
-          {slices.map((s) => (
-            <path key={s.d.label} d={s.path} fill={s.color} className="stroke-paper" strokeWidth={2} strokeLinejoin="round">
-              <title>{`${s.d.label}: ${s.d.value.toLocaleString("en-US")}${unit ? ` ${unit}` : ""} (${(s.share * 100).toFixed(1)}%)`}</title>
-            </path>
-          ))}
-        </g>
-        <g className="chart-fade" pointerEvents="none">
+      <svg viewBox={`0 0 ${S} ${S}`} className="mx-auto block w-full max-w-[200px] overflow-visible" role="img" aria-label={label}>
+        {slices.map((s) => (
+          <path key={s.d.label} d={s.path} fill={s.color} className="stroke-paper" strokeWidth={2} strokeLinejoin="round">
+            <title>{`${s.d.label}: ${s.d.value.toLocaleString("en-US")}${unit ? ` ${unit}` : ""} (${(s.share * 100).toFixed(1)}%)`}</title>
+          </path>
+        ))}
+        <g pointerEvents="none">
           {slices
             .filter((s) => s.share >= 0.07)
             .map((s) => (
@@ -288,12 +243,12 @@ export function PieChart({
       </svg>
       <ol className="mt-6 space-y-3" aria-label={`${label} legend`}>
         {slices.map((s) => (
-          <li key={s.d.label} className="row-in flex items-baseline text-sm" style={{ "--i": s.i } as CSSProperties}>
-            <span className="mr-3 inline-block h-2 w-2 shrink-0 translate-y-[-1px]" style={{ background: s.color }} aria-hidden />
+          <li key={s.d.label} className="flex items-baseline text-sm">
+            <Swatch color={s.color} />
             <span>{s.d.label}</span>
             <span className="leader" aria-hidden />
-            <span className="font-mono text-[13px] tabular-nums">{s.d.value.toLocaleString("en-US")}</span>
-            <span className="ml-3 w-10 text-right font-mono text-[11px] text-ink-3">{(s.share * 100).toFixed(0)}%</span>
+            <span className="font-mono tabular-nums">{s.d.value.toLocaleString("en-US")}</span>
+            <span className="ml-3 w-10 text-right font-mono text-xs text-ink-3 tabular-nums">{(s.share * 100).toFixed(0)}%</span>
           </li>
         ))}
       </ol>

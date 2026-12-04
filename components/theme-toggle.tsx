@@ -147,16 +147,16 @@ export function ThemeToggle() {
             aria-label={`${p[0].toUpperCase()}${p.slice(1)} theme`}
             title={`${p[0].toUpperCase()}${p.slice(1)}`}
             onClick={(e) => switchTheme(p, e.currentTarget, e)}
-            className={`inline-flex h-8 w-8 items-center justify-center transition-colors ${
+            className={`inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 ${
               active ? "bg-ink text-paper" : "text-ink-3 hover:bg-paper-2 hover:text-ink"
             }`}
           >
             <svg
               viewBox="0 0 24 24"
-              className={`h-3.5 w-3.5 ${active ? "motion-safe:animate-[theme-icon-pop_450ms_cubic-bezier(0.22,1,0.36,1)]" : ""}`}
+              className="h-4 w-4"
               fill="none"
               stroke="currentColor"
-              strokeWidth={1.75}
+              strokeWidth={1.5}
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden
