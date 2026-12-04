@@ -210,3 +210,93 @@ export function ShareBar({ data }: { data: Datum[] }) {
     </div>
   );
 }
+
+/**
+ * Pie chart: wedges separated by paper-coloured gaps, swept in clockwise by
+ * an animated mask, with in-wedge percentages and a legend underneath.
+ * Pass `tone` per datum to colour a wedge; otherwise graded ink is used.
+ */
+export function PieChart({
+  data,
+  id,
+  label,
+  unit = "",
+}: {
+  data: (Datum & { tone?: string })[];
+  id: string;
+  label: string;
+  unit?: string;
+}) {
+  const S = 200, C = S / 2, R = 92;
+  const total = data.reduce((s, d) => s + d.value, 0);
+  if (total === 0) return <Empty />;
+  const tone = (d: { tone?: string }, i: number) =>
+    d.tone ?? `color-mix(in oklab, var(--ink) ${92 - i * 18}%, var(--paper))`;
+  const pt = (a: number, r = R) => [C + r * Math.cos(a), C + r * Math.sin(a)] as const;
+
+  // Cumulative share before each slice, so each wedge knows where it starts.
+  const starts = data.map((_, i) => data.slice(0, i).reduce((s, d) => s + d.value, 0) / total);
+  const slices = data.map((d, i) => {
+    const share = d.value / total;
+    const a0 = -Math.PI / 2 + starts[i] * 2 * Math.PI;
+    const a1 = a0 + share * 2 * Math.PI;
+    const [x0, y0] = pt(a0);
+    const [x1, y1] = pt(a1);
+    const path =
+      share >= 0.9999
+        ? `M${C - R},${C} a${R},${R} 0 1,0 ${2 * R},0 a${R},${R} 0 1,0 ${-2 * R},0 Z`
+        : `M${C},${C} L${x0},${y0} A${R},${R} 0 ${share > 0.5 ? 1 : 0},1 ${x1},${y1} Z`;
+    const [lx, ly] = pt((a0 + a1) / 2, R * 0.62);
+    return { d, i, share, path, lx, ly, color: tone(d, i) };
+  });
+
+  return (
+    <div>
+      <svg viewBox={`0 0 ${S} ${S}`} className="mx-auto block w-full max-w-[220px] overflow-visible" role="img" aria-label={label}>
+        <defs>
+          <mask id={`pie-${id}`}>
+            {/* A fat stroke on a half-radius circle covers the whole disc; drawing it sweeps the pie in. */}
+            <circle
+              cx={C}
+              cy={C}
+              r={R / 2 + 2}
+              fill="none"
+              stroke="white"
+              strokeWidth={R + 4}
+              pathLength={1}
+              transform={`rotate(-90 ${C} ${C})`}
+              className="chart-line"
+            />
+          </mask>
+        </defs>
+        <g mask={`url(#pie-${id})`}>
+          {slices.map((s) => (
+            <path key={s.d.label} d={s.path} fill={s.color} className="stroke-paper" strokeWidth={2} strokeLinejoin="round">
+              <title>{`${s.d.label}: ${s.d.value.toLocaleString("en-US")}${unit ? ` ${unit}` : ""} (${(s.share * 100).toFixed(1)}%)`}</title>
+            </path>
+          ))}
+        </g>
+        <g className="chart-fade" pointerEvents="none">
+          {slices
+            .filter((s) => s.share >= 0.07)
+            .map((s) => (
+              <text key={s.d.label} x={s.lx} y={s.ly + 3.5} textAnchor="middle" className="fill-paper font-mono text-[10px]">
+                {(s.share * 100).toFixed(0)}%
+              </text>
+            ))}
+        </g>
+      </svg>
+      <ol className="mt-6 space-y-3" aria-label={`${label} legend`}>
+        {slices.map((s) => (
+          <li key={s.d.label} className="row-in flex items-baseline text-sm" style={{ "--i": s.i } as CSSProperties}>
+            <span className="mr-3 inline-block h-2 w-2 shrink-0 translate-y-[-1px]" style={{ background: s.color }} aria-hidden />
+            <span>{s.d.label}</span>
+            <span className="leader" aria-hidden />
+            <span className="font-mono text-[13px] tabular-nums">{s.d.value.toLocaleString("en-US")}</span>
+            <span className="ml-3 w-10 text-right font-mono text-[11px] text-ink-3">{(s.share * 100).toFixed(0)}%</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

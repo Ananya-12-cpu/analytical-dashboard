@@ -1,5 +1,5 @@
 import { Suspense, type CSSProperties, type ReactNode } from "react";
-import { AreaChart, ColumnChart, ShareBar, Sparkline } from "@/components/charts";
+import { AreaChart, ColumnChart, PieChart, ShareBar, Sparkline } from "@/components/charts";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { CountUp } from "@/components/motion";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -148,7 +148,20 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
       ]
     : [];
 
-  const rangeOrders = orders.filter((o) => o.date >= from && o.date <= to).slice(0, 10);
+  const ordersInRange = orders.filter((o) => o.date >= from && o.date <= to);
+  const rangeOrders = ordersInRange.slice(0, 10);
+
+  // Status split of every order in the range (same filter as the ledger), for the pie.
+  const statusTone: Record<OrderStatus, string> = {
+    Completed: "var(--ink)",
+    Pending: "var(--accent)",
+    Refunded: "var(--ink-3)",
+  };
+  const statusMix = (Object.keys(statusTone) as OrderStatus[]).map((s) => ({
+    label: s,
+    value: ordersInRange.filter((o) => o.status === s).length,
+    tone: statusTone[s],
+  }));
   const dayOfYear = daysBetween(`${to.slice(0, 4)}-01-01`, to);
 
   return (
@@ -240,17 +253,20 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
           </div>
         </Section>
 
-        <div className="grid grid-cols-1 gap-14 lg:grid-cols-2 lg:gap-12">
+        <div className="grid grid-cols-1 gap-14 md:grid-cols-2 lg:grid-cols-3 lg:gap-12">
           <Section no="03" title={`${grain} orders`} caption={`${cur.orders.toLocaleString("en-US")} total`} i={4}>
             <ColumnChart data={ordersSeries} label={`${grain} orders chart`} />
           </Section>
           <Section no="04" title="Category mix" caption="Share of revenue" i={5}>
             <ShareBar data={byCategory} />
           </Section>
+          <Section no="05" title="Order status" caption={`${ordersInRange.length.toLocaleString("en-US")} orders`} i={6}>
+            <PieChart data={statusMix} id="status" label="Orders by status" unit="orders" />
+          </Section>
         </div>
 
         {/* ── Ledger ── */}
-        <Section no="05" title="Order ledger" caption={`Latest ${rangeOrders.length} in range`} i={6}>
+        <Section no="06" title="Order ledger" caption={`Latest ${rangeOrders.length} in range`} i={7}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
@@ -299,7 +315,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
           </div>
         </Section>
 
-        <footer className="reveal flex flex-col gap-2 border-t-[3px] border-ink pt-3 sm:flex-row sm:justify-between" style={order(7)}>
+        <footer className="reveal flex flex-col gap-2 border-t-[3px] border-ink pt-3 sm:flex-row sm:justify-between" style={order(8)}>
           <p className="label">Figures in USD · Data through {formatDate(DATA_END)}</p>
           <p className="label">
             {hasPrev ? `Changes compare with ${formatDate(prevFrom < DATA_START ? DATA_START : prevFrom)} — ${formatDate(prevTo)}` : "No earlier period available"}

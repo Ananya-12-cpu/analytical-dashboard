@@ -54,7 +54,8 @@ Top to bottom, what you see and where it lives. All in [app/page.tsx](app/page.t
 | Notes column beside the chart | `notes` array (~L138) | Best / softest / average / leading category |
 | **§03 orders** | `<ColumnChart>` | Tallest column in accent, dashed AVG line |
 | **§04 Category mix** | `<ShareBar>` | Stacked bar + ranked list with dotted `.leader` |
-| **§05 Order ledger** table | `rangeOrders` + `<table>` (~L253) | First 10 orders in range; status glyphs from `statusMark` |
+| **§05 Order status** | `<PieChart>` fed by `statusMix` | Pie of every order in range by status; wedges sweep in via an SVG mask (`chart-line`) |
+| **§06 Order ledger** table | `rangeOrders` + `<table>` (~L253) | First 10 orders in range; status glyphs from `statusMark` |
 | Footer | `<footer>` (~L302) | Data end date + comparison period |
 
 ### Building blocks inside `page.tsx`
@@ -133,7 +134,7 @@ Most entrance classes compute their delay from a CSS custom property:
 animation-delay: calc(var(--i, 0) * 70ms);
 ```
 
-In JSX, set `--i` with `style={order(n)}` in `page.tsx`, or `style={{ "--i": i } as CSSProperties}` in charts. A higher `--i` starts later. Current top-level order: masthead `0` → §01 `1` → KPI cards `2–5` → §02 `3` → §03 `4` → §04 `5` → §05 `6` → footer `7`.
+In JSX, set `--i` with `style={order(n)}` in `page.tsx`, or `style={{ "--i": i } as CSSProperties}` in charts. A higher `--i` starts later. Current top-level order: masthead `0` → §01 `1` → KPI cards `2–5` → §02 `3` → §03 `4` → §04 `5` → §05 `6` → §06 `7` → footer `8`.
 
 **Replay on range change:** the content wrapper has `key={`${from}_${to}`}` (~L186). A new range gives it a new key, so React remounts it and every CSS animation runs again. The masthead sits outside this wrapper, so it does **not** replay. Remove the `key` if you don't want animations to replay.
 
