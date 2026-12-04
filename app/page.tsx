@@ -171,7 +171,9 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
         </div>
         <div className="mt-4 h-0.5 bg-ink" />
         <div className="flex flex-col gap-4 py-6 md:flex-row md:items-end md:justify-between">
-          <h1 className="font-serif text-6xl leading-none tracking-tight sm:text-7xl">The <span className="text-red-600">Ledger</span></h1>
+          <h1 className="font-serif text-6xl leading-none tracking-tight sm:text-7xl">
+            The <span className="text-accent">Ledger</span>
+          </h1>
           <div className="md:text-right">
             <p className="font-serif text-2xl leading-tight">
               {formatDate(from)} – {formatDate(to)}
